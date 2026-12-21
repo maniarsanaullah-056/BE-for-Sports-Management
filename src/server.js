@@ -10,6 +10,7 @@ import { createCatalogService } from './catalog/service.js';
 import { installCatalogRoutes } from './catalog/routes.js';
 import { initBookingModels } from './booking/models.js';
 import { createBookingService } from './booking/service.js';
+import { createOperationsService, installOperationsRoutes } from './booking/operations.js';
 import { installBookingRoutes } from './booking/routes.js';
 import { initPaymentModel } from './payments/models.js';
 import { createPaymentService } from './payments/service.js';
@@ -19,18 +20,20 @@ import { createOverviewService, installOverviewRoutes } from './platform/overvie
 async function start() {
   const config = readConfig();
   const db = await openDatabase(config);
-  let authRouter;
+  let authRouter, operations;
   try {
     const models = await initAuthModels(db);
     const catalogModels = await initCatalogModels(db);
     const catalog = createCatalogService(catalogModels, models);
     const bookingModels = await initBookingModels(db);
+    operations = createOperationsService(db, bookingModels, catalogModels);
     const bookings = createBookingService(db, bookingModels, catalogModels, models, config);
     const payments = createPaymentService(db, bookingModels.Booking, await initPaymentModel(db));
     const overview = await createOverviewService(db, models, catalogModels, bookingModels);
     authRouter = makeAuthRouter(await createAuthService(db, models), config, (router, guards) => {
       installCatalogRoutes(router, guards, catalog);
       installBookingRoutes(router, guards, bookings);
+      installOperationsRoutes(router, guards, operations);
       installPaymentRoutes(router, guards, payments);
       installOverviewRoutes(router, guards, overview);
     });
@@ -50,10 +53,19 @@ async function start() {
     throw error;
   }
   console.log(`Sports Management API listening at http://${config.host}:${config.port}`);
-  let stopping = false;
+  let stopping = false, sweeping = false;
+  const expiryJob = setInterval(async () => {
+    if (sweeping || stopping) return;
+    sweeping = true;
+    try { await operations.sweepExpired(); }
+    catch { console.error('Sports booking expiry sweep failed.'); }
+    finally { sweeping = false; }
+  }, 60_000);
+  expiryJob.unref();
   async function stop() {
     if (stopping) return;
     stopping = true;
+    clearInterval(expiryJob);
     const force = setTimeout(() => server.closeAllConnections(), 5000);
     force.unref();
     await new Promise(resolve => server.close(resolve));
