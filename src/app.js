@@ -1,7 +1,7 @@
 import express from 'express';
 import helmet from 'helmet';
 
-export function createApp({ checkDatabase = async () => false } = {}) {
+export function createApp({ checkDatabase = async () => false, authRouter } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.use(helmet());
@@ -18,6 +18,7 @@ export function createApp({ checkDatabase = async () => false } = {}) {
     }
     return res.status(503).json({ status: 'unavailable', database: 'not_ready' });
   });
+  if (authRouter) app.use('/api', authRouter);
   app.use((_req, res) => res.status(404).json({ message: 'Route not found.' }));
   app.use((_err, _req, res, next) => {
     if (res.headersSent) return next(_err);
