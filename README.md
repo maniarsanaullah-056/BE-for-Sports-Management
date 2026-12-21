@@ -19,3 +19,9 @@ Use a MongoDB replica set or Atlas before implementing transactional slot claims
 - A Super Admin can use GET or POST /api/platform/businesses. POST provisions an owner and returns a single-use 24-hour invite; pass it privately to the owner. Owner sets their own password with POST /api/auth/owner-invite/accept.
 - GET /api/workspace derives the client business from the session, not from a client-supplied business ID. Owner visibility is isolated. Login and invite acceptance are rate limited in MongoDB.
 - Use a MongoDB replica set for transactional owner provisioning and invite redemption. Production Super Admin sign-in is deliberately blocked until MFA is implemented; do not deploy this branch as a complete production auth release.
+
+## Venues and spaces (local module)
+
+- Owners use GET/POST /api/workspace/venues and PUT/DELETE /api/workspace/venues/:venueId. Each venue includes its timezone and parking details.
+- GET/POST /api/workspace/venues/:venueId/spaces and PUT/DELETE with /:spaceId manage the individual indoor/outdoor courts or grounds. Hours use local integer hours, day 0 = Sunday, and end is exclusive.
+- DELETE archives (does not delete historical records). Only active venues/spaces are visible on GET /api/public/:slug/venues. The next booking module owns current-slot availability and reservation-aware closure rules.
