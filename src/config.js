@@ -13,5 +13,7 @@ export function readConfig(env = process.env) {
         !(production ? origin.protocol === 'https:' : ['http:', 'https:'].includes(origin.protocol))) throw new Error();
     appOrigin = origin.origin;
   } catch { throw new Error('APP_ORIGIN must be a bare HTTP(S) origin; production requires HTTPS.'); }
-  return { host: env.HOST || '127.0.0.1', port, uri, dbName, appOrigin, production };
+  const holdMinutes = Number(env.BOOKING_HOLD_MINUTES || 30);
+  if (!Number.isInteger(holdMinutes) || holdMinutes < 5 || holdMinutes > 180) throw new Error('BOOKING_HOLD_MINUTES must be an integer from 5 to 180.');
+  return { host: env.HOST || '127.0.0.1', port, uri, dbName, appOrigin, production, holdMinutes };
 }
