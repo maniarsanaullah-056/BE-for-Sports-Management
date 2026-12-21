@@ -57,7 +57,7 @@ test('login rejects foreign origins and throttles repeated attempts',async t=>{
   const limited=await login('a@example.test'); assert.equal(limited.status,429);
   assert.equal(limited.headers.get('retry-after'),'60');
 });
-test('production Super Admin authentication is blocked until MFA is implemented', async t=>{
+test('production Super Admin authentication rejects a password-only session', async t=>{
   const {login}=await setup(t,{production:true,appOrigin:'https://app.example.test'});
   const admin=await login('admin@example.test',pass,'https://app.example.test');
   assert.equal(admin.status,403); assert.equal(admin.headers.get('set-cookie'),null);
