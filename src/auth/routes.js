@@ -11,7 +11,7 @@ const minute = 60_000;
 const sessionCookie = 'sports_admin_session';
 const deny = (res, code, message) => res.status(code).json({ message });
 
-export function makeAuthRouter(service, { appOrigin = 'http://localhost:3000', production = false } = {}) {
+export function makeAuthRouter(service, { appOrigin = 'http://localhost:3000', production = false } = {}, install = () => {}) {
   const router = express.Router();
   const cookie = { httpOnly: true, sameSite: 'lax', secure: production, path: '/api' };
   router.use((req, res, next) => {
@@ -24,7 +24,7 @@ export function makeAuthRouter(service, { appOrigin = 'http://localhost:3000', p
     if (!['GET','HEAD','OPTIONS'].includes(req.method) &&
         ((origin && origin !== appOrigin) || req.get('sec-fetch-site') === 'cross-site')) return deny(res, 403, 'Origin not allowed.');
     if (req.method === 'OPTIONS' && origin === appOrigin) {
-      res.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      res.set('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
       res.set('Access-Control-Allow-Headers', 'Content-Type');
       return res.status(204).end();
     }
@@ -88,6 +88,7 @@ export function makeAuthRouter(service, { appOrigin = 'http://localhost:3000', p
     if (!workspace) return deny(res, 404, 'Workspace unavailable.');
     return res.json({ workspace });
   });
+  install(router, { need, role });
   router.use((e, _req, res, next) => {
     if (e.status === 400 || e.status === 413) return deny(res, e.status, 'Invalid request body.');
     next(e);
