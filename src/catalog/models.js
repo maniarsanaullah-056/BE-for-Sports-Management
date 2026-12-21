@@ -5,13 +5,21 @@ export async function initCatalogModels(conn) {
   const base = { timestamps: true, strict: 'throw' };
   const parking = new Schema({
     status: { type: String, enum: ['available', 'limited', 'nearby', 'unavailable'], required: true },
-    paid: Boolean, cars: Number, bikes: Number, notes: String
+    paid: Boolean,
+    cars: { type: Number, min: 0, max: 10000 },
+    bikes: { type: Number, min: 0, max: 10000 },
+    notes: { type: String, maxlength: 500 },
+    entrance: { type: String, maxlength: 250 },
+    restrictions: { type: String, maxlength: 500 },
+    feeMinor: { type: Number, min: 0, max: 1e9 },
+    feeCurrency: { type: String, match: /^[A-Z]{3}$/ }
   }, { _id: false });
   const hours = new Schema({ day: Number, start: Number, end: Number }, { _id: false });
   const venue = new Schema({
     tenantId, name: { type: String, required: true }, address: { type: String, required: true },
     timezone: { type: String, required: true }, parking: { type: parking, required: true },
-    active: { type: Boolean, default: true }
+    photos: { type: [{ type: String, maxlength: 2048 }], default: undefined },
+    active: { type: Boolean, default: true }, scheduleVersion: { type: Number, default: 0 }
   }, base);
   venue.index({ tenantId: 1, active: 1, name: 1 });
   const space = new Schema({
