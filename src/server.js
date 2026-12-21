@@ -2,11 +2,22 @@ import { once } from 'node:events';
 import { createApp } from './app.js';
 import { readConfig } from './config.js';
 import { openDatabase } from './db.js';
+import { initAuthModels } from './auth/models.js';
+import { createAuthService } from './auth/service.js';
+import { makeAuthRouter } from './auth/routes.js';
 
 async function start() {
   const config = readConfig();
   const db = await openDatabase(config);
-  const app = createApp({ checkDatabase: async () =>
+  let authRouter;
+  try {
+    const models = await initAuthModels(db);
+    authRouter = makeAuthRouter(await createAuthService(db, models), config);
+  } catch {
+    await db.close().catch(() => {});
+    throw new Error('Authentication storage could not be initialized.');
+  }
+  const app = createApp({ authRouter, checkDatabase: async () =>
     db.readyState === 1 && (await db.db.command({ ping: 1 }, { timeoutMS: 2000 })).ok === 1
   });
   db.on('error', () => console.error('MongoDB connection error.'));

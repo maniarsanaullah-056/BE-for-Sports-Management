@@ -10,3 +10,12 @@ First module: Node.js, Express, Mongoose connection and health checks. This bran
 4. Run `npm test`. The health tests inject a database check; they do not need a database or write any records.
 
 Use a MongoDB replica set or Atlas before implementing transactional slot claims. Later branches will add schemas and indexes; connecting and pinging alone does not create a database or collections.
+
+## Auth and Tenancy (local module)
+
+- Configure APP_ORIGIN to the exact frontend origin. Use the same hostname spelling for browser and API in development. The API will not accept cross-site browser writes.
+- Set SPORTS_SUPER_ADMIN_EMAIL and SPORTS_SUPER_ADMIN_PASSWORD in your private environment, and run npm run admin:bootstrap. Remove these settings after the one-time setup. No public customer accounts are created.
+- POST /api/auth/login authenticates; GET /api/auth/me reads the current session; POST /api/auth/logout revokes it.
+- A Super Admin can use GET or POST /api/platform/businesses. POST provisions an owner and returns a single-use 24-hour invite; pass it privately to the owner. Owner sets their own password with POST /api/auth/owner-invite/accept.
+- GET /api/workspace derives the client business from the session, not from a client-supplied business ID. Owner visibility is isolated. Login and invite acceptance are rate limited in MongoDB.
+- Use a MongoDB replica set for transactional owner provisioning and invite redemption. Production Super Admin sign-in is deliberately blocked until MFA is implemented; do not deploy this branch as a complete production auth release.
