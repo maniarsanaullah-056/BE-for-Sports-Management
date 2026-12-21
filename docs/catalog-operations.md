@@ -1,0 +1,7 @@
+# Venue and space catalog
+
+- Owners can add or remove up to eight HTTPS photo URLs by setting `photos` on a venue. The API stores and returns URLs but never downloads or proxies the images. Do not add unconstrained server-side fetching of these URLs in the frontend.
+- Parking keeps the existing `status`, `paid`, `cars`, `bikes`, and `notes` fields and accepts `entrance`, `restrictions`, and optional `feeMinor` plus `feeCurrency`. Fees are disclosure only; they are not included in the booking quote or treated as a reserved parking spot.
+- Owners can call `GET /api/workspace/venues/:venueId/reservations` or `GET /api/workspace/venues/:venueId/spaces/:spaceId/reservations` before modifying schedules. Responses contain at most 20 booking or closure previews and a `truncated` flag. No customer contact details are included.
+- Archive leaves historical records intact. Changing a venue timezone or archiving an active venue/space is blocked if an active reservation or closure remains. Space schedule, sport and capacity edits are blocked only if incompatible with an active reservation. HTTP 409 responses include `code: CATALOG_SCHEDULE_CONFLICT` and preview information. Rearrange or cancel the affected reservation through the appropriate owner operation before retrying.
+- Schedule mutations and venue/space archives use transactions, so this backend requires a transaction-capable MongoDB deployment. Reservation counters and old booking snapshots are not rewritten when catalog details change.
