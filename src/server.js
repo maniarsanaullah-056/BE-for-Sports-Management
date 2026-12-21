@@ -14,6 +14,7 @@ import { installBookingRoutes } from './booking/routes.js';
 import { initPaymentModel } from './payments/models.js';
 import { createPaymentService } from './payments/service.js';
 import { installPaymentRoutes } from './payments/routes.js';
+import { createOverviewService, installOverviewRoutes } from './platform/overview.js';
 
 async function start() {
   const config = readConfig();
@@ -26,10 +27,12 @@ async function start() {
     const bookingModels = await initBookingModels(db);
     const bookings = createBookingService(db, bookingModels, catalogModels, models, config);
     const payments = createPaymentService(db, bookingModels.Booking, await initPaymentModel(db));
+    const overview = await createOverviewService(db, models, catalogModels, bookingModels);
     authRouter = makeAuthRouter(await createAuthService(db, models), config, (router, guards) => {
       installCatalogRoutes(router, guards, catalog);
       installBookingRoutes(router, guards, bookings);
       installPaymentRoutes(router, guards, payments);
+      installOverviewRoutes(router, guards, overview);
     });
   } catch {
     await db.close().catch(() => {});

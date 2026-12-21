@@ -37,3 +37,7 @@ Use a MongoDB replica set or Atlas before implementing transactional slot claims
 
 - Owners read or add entries at GET/POST /api/workspace/bookings/:bookingId/payments. A POST takes an Idempotency-Key plus kind (advance, final, refund), method (cash, bank_transfer, online_transfer), amountMinor, optional reference and mandatory refund reason.
 - Record only money already verified or returned outside the app. No bank connection, gateway, receipt submission, transfer, or payment processing. History is append-only. An active booking can refund an overpayment; a cancelled/declined/expired booking can refund available settled receipts with no automatic cancellation fee.
+
+## Platform overview (local module)
+
+GET /api/platform/overview is Super Admin only. It returns aggregate client usage and activity timestamps, not guest contact details or payment data. The API logs the overview access as an audit event. The overview lists up to 100 businesses and explicitly flags truncation; top-level totals cover all businesses.
