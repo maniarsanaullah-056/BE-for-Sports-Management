@@ -1,0 +1,17 @@
+import { z } from 'zod';
+import { BookingError } from '../booking/rules.js';
+const id=z.string().regex(/^[a-f0-9]{24}$/i);
+const key=z.string().regex(/^[A-Za-z0-9_-]{16,100}$/);
+const form=z.object({kind:z.enum(['advance','final','refund']),method:z.enum(['cash','bank_transfer','online_transfer']),
+  amountMinor:z.number().int().min(1).max(1e9),reference:z.string().trim().max(100).optional(),reason:z.string().trim().max(300).optional()}).strict();
+export function installPaymentRoutes(r,{need,role},service){
+  const owner=[need,role('owner')];
+  const parse=(schema,value)=>{const p=schema.safeParse(value);if(!p.success)throw new BookingError(400,'Invalid payment input.');return p.data;};
+  const handle=fn=>async(req,res)=>{try{return await fn(req,res);}catch(e){if(e instanceof BookingError)return res.status(e.status).json({message:e.message});throw e;}};
+  const route='/workspace/bookings/:bookingId/payments';
+  r.get(route,...owner,handle(async(req,res)=>res.json(await service.read(req.actor,parse(id,req.params.bookingId)))));
+  r.post(route,...owner,handle(async(req,res)=>{
+    const out=await service.record(req.actor,parse(id,req.params.bookingId),parse(form,req.body),parse(key,req.get('idempotency-key')));
+    return res.status(out.replay?200:201).json({entries:out.entries,totals:out.totals});
+  }));
+}

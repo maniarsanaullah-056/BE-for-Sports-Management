@@ -32,3 +32,8 @@ Use a MongoDB replica set or Atlas before implementing transactional slot claims
 - POST /api/public/:slug/bookings/track requires the booking reference plus phone. Owner routes: GET /api/workspace/bookings and POST /api/workspace/bookings/:bookingId/status with status confirmed, declined, cancelled or completed. Completion before scheduled end is rejected by the server.
 - The unique tenant/space/hour index is shared by every booking. Booking and all hourly claims commit together on a replica set. Expired holds are ignored by availability and reclaimed when overlapped by a new request. Booking closure/maintenance support and an expiry sweep are later modules.
 - For the concurrency integration test, point SPORTS_TEST_MONGODB_URI at a dedicated disposable MongoDB replica set, then run npm test. The test uses a new uniquely named database and drops only that database. Never point the test at production. Without this variable the real MongoDB test explicitly skips.
+
+## Manual booking ledger (local module)
+
+- Owners read or add entries at GET/POST /api/workspace/bookings/:bookingId/payments. A POST takes an Idempotency-Key plus kind (advance, final, refund), method (cash, bank_transfer, online_transfer), amountMinor, optional reference and mandatory refund reason.
+- Record only money already verified or returned outside the app. No bank connection, gateway, receipt submission, transfer, or payment processing. History is append-only. An active booking can refund an overpayment; a cancelled/declined/expired booking can refund available settled receipts with no automatic cancellation fee.
