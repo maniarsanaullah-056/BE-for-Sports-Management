@@ -6,6 +6,7 @@ import {initAuthModels} from '../src/auth/models.js';
 import {initCatalogModels} from '../src/catalog/models.js';
 import {initBookingModels} from '../src/booking/models.js';
 import {createBookingService} from '../src/booking/service.js';
+import {createOperationsService} from '../src/booking/operations.js';
 const uri=process.env.SPORTS_TEST_MONGODB_URI;
 test('MongoDB replica set atomically rejects overlapping claims and protects tenant tracking', {skip:!uri},async t=>{
   // Always create a fresh dedicated database. Never run this test against an application database.
@@ -18,7 +19,7 @@ test('MongoDB replica set atomically rejects overlapping claims and protects ten
   const venue=(tenantId)=>cat.Venue.create({tenantId,name:'Test Venue',address:'Fixture',timezone:'Asia/Karachi',parking:{status:'available'}});
   const va=await venue(a._id), vb=await venue(b._id);
   const add=(v)=>cat.Space.create({tenantId:v.tenantId,venueId:v._id,name:'Court A',type:'indoor',sports:['football'],minPlayers:2,maxPlayers:10,hourlyRateMinor:200000,currency:'PKR',hours:[{day:5,start:18,end:23}]});
-  const sa=await add(va), sb=await add(vb);
+  const sa=await add(va), sa2=await add(va), sb=await add(vb);
   const now=new Date('2026-12-21T09:00:00.000Z');
   const svc=createBookingService(db,booking,cat,accounts,{clock:()=>now});
   const x={spaceId:String(sa._id),name:'Synthetic Guest',phone:'+923001234567',sport:'football',players:4,startUtc:'2026-12-25T14:00:00.000Z',hours:2};
@@ -33,5 +34,22 @@ test('MongoDB replica set atomically rejects overlapping claims and protects ten
   assert.equal((await svc.reserve('beta',{...x,spaceId:String(sb._id)},'fixture-beta-key-one')).booking.status,'pending');
   const options=await svc.availability('alpha',String(sa._id),'2026-12-25',1);
   assert(!options.slots.includes(x.startUtc));
-  assert(options.slots.includes('2026-12-25T16:00:00.000Z'));
+  const adjacent='2026-12-25T16:00:00.000Z';
+  assert(options.slots.includes(adjacent));
+  const operations=createOperationsService(db,booking,cat,()=>now);
+  const actor={id:'000000000000000000000001',tenantId:a._id};
+  const outsider={id:'000000000000000000000002',tenantId:b._id};
+  await assert.rejects(operations.createClosure(actor,{spaceId:String(sa._id),startUtc:x.startUtc,hours:1,reason:'Maintenance'}),
+    error=>error.status===409);
+  const closure=await operations.createClosure(actor,{spaceId:String(sa._id),startUtc:adjacent,hours:1,reason:'Maintenance'});
+  await assert.rejects(operations.cancelClosure(outsider,closure.id),error=>error.status===404);
+  await assert.rejects(svc.ownerReserve(actor,{...x,startUtc:adjacent,hours:1,source:'walk_in'},'fixture-walk-in-closed'),error=>error.status===409);
+  const alt=await svc.alternatives('alpha',{...x,startUtc:adjacent,hours:1});
+  assert.deepEqual(alt.spaces.map(x=>x.spaceId),[String(sa2._id)]);
+  await operations.cancelClosure(actor,closure.id);
+  const booked=await svc.ownerReserve(actor,{...x,startUtc:adjacent,hours:1,source:'walk_in'},'fixture-walk-in-open');
+  assert.equal(booked.booking.status,'confirmed');
+  await assert.rejects(svc.ownerReserve(outsider,{...x,startUtc:adjacent,hours:1,source:'phone'},'fixture-wrong-tenant'),error=>error.status===404);
+  assert.equal((await operations.customers(a._id,{limit:10})).customers.length,1);
+  assert.equal((await operations.customers(b._id,{limit:10})).customers.length,1);
 });

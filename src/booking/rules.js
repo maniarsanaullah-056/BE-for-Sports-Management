@@ -31,6 +31,6 @@ export function normalizePhone(value) {
 }
 export function allowedTransition(status,next,booking,now){
   if(status==='pending')return ['confirmed','declined','cancelled'].includes(next)&&+booking.expiresAt>+now;
-  if(status==='confirmed')return next==='cancelled'||(next==='completed'&&+now>=+booking.endUtc);
+  if(status==='confirmed')return next==='cancelled'||(['completed','no_show'].includes(next)&&+now>=+booking.endUtc);
   return false;
 }

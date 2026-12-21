@@ -1,10 +1,11 @@
 import {randomBytes} from 'node:crypto';
+import {expirePendingHold} from './operations.js';
 import {digest} from '../auth/service.js';
 import {BookingError,HOUR,local,openFor,slotStarts,allowedTransition} from './rules.js';
 
 const bookingSummary=b=>({ reference:b.reference,status:b.status,spaceName:b.spaceName,venueName:b.venueName,startUtc:b.startUtc,endUtc:b.endUtc,
   timezone:b.timezone,sport:b.sport,players:b.players,quotedMinor:b.quotedMinor,currency:b.currency,holdExpiresAt:b.expiresAt });
-export function createBookingService(conn,{Booking,SlotClaim},{Space,Venue},{Business},{holdMinutes=30,clock=()=>new Date()}={}){
+export function createBookingService(conn,{Booking,SlotClaim,Customer},{Space,Venue},{Business},{holdMinutes=30,clock=()=>new Date()}={}){
   async function lookup(slug,spaceId,session=null){
     const business=await Business.findOne({slug,status:'active'}).session(session).lean();
     if(!business)throw new BookingError(404,'Venue business not found.');
@@ -29,11 +30,33 @@ export function createBookingService(conn,{Booking,SlotClaim},{Space,Venue},{Bus
       }
       return {spaceId,timezone:venue.timezone,day,slots};
     },
-    async reserve(slug,input,key){
+    async alternatives(slug, input){
+      const {tenantId,space:selected,venue:selectedVenue}=await lookup(slug,input.spaceId),now=clock();
+      const start=new Date(input.startUtc),selectedDay=local(start,selectedVenue.timezone).date;
+      const candidates=await Space.find({tenantId,active:true,_id:{$ne:selected._id},sports:input.sport,
+        minPlayers:{$lte:input.players},maxPlayers:{$gte:input.players}}).sort({name:1,_id:1}).limit(101).lean();
+      const considered=candidates.slice(0,100);
+      const venues=await Venue.find({tenantId,active:true,_id:{$in:considered.map(x=>x.venueId)}}).select('name timezone').lean();
+      const venueById=new Map(venues.map(x=>[String(x._id),x]));
+      const viable=considered.filter(x=>{const y=venueById.get(String(x.venueId));return y&&openFor(x,y.timezone,start,input.hours,now);});
+      const claims=await SlotClaim.find({tenantId,spaceId:{$in:viable.map(x=>x._id)},slotStartUtc:{$in:slotStarts(start,input.hours)},
+        $or:[{expiresAt:{$exists:false}},{expiresAt:{$gt:now}}]}).select('spaceId').lean();
+      const busy=new Set(claims.map(x=>String(x.spaceId)));
+      const spaces=viable.filter(x=>!busy.has(String(x._id))).slice(0,20).map(x=>{
+        const v=venueById.get(String(x.venueId));
+        return {spaceId:String(x._id),spaceName:x.name,venueName:v.name,timezone:v.timezone,
+          currency:x.currency,quotedMinor:x.hourlyRateMinor*input.hours,startUtc:start.toISOString()};
+      });
+      const sameSpaceAllowed=selected.sports.includes(input.sport)&&input.players>=selected.minPlayers&&input.players<=selected.maxPlayers;
+      const times=spaces.length||!sameSpaceAllowed?[]:(await this.availability(slug,input.spaceId,selectedDay,input.hours)).slots
+        .filter(s=>+new Date(s)>+start).slice(0,12);
+      return {spaces,times,tryAnotherDate:!spaces.length&&!times.length,truncated:candidates.length>100};
+    },
+    async reserve(slug,input,key,actor=null,customerRetry=true){
       const phone=input.phone;
-      const requestDigest=digest(JSON.stringify({...input,phone}));
+      const requestDigest=digest(JSON.stringify({...input,phone,...(actor?{source:input.source}: {})}));
       const known=await Business.findOne({slug,status:'active'}).select('_id').lean();
-      if(!known)throw new BookingError(404,'Venue business not found.');
+      if(!known||(actor&&String(known._id)!==String(actor.tenantId)))throw new BookingError(404,'Venue business not found.');
       const existing=async()=>Booking.findOne({tenantId:known._id,idempotencyKey:key}).select('+requestDigest').lean();
       const match=(row)=>{
         if(row.requestDigest!==requestDigest)throw new BookingError(409,'Booking key was already used with different details.');
@@ -53,25 +76,35 @@ export function createBookingService(conn,{Booking,SlotClaim},{Space,Venue},{Bus
           const starts=slotStarts(start,input.hours);
           const expired=await SlotClaim.find({tenantId,spaceId:space._id,slotStartUtc:{$in:starts},expiresAt:{$lte:now}}).session(session).lean();
           for(const bookingId of [...new Set(expired.map(x=>String(x.bookingId)))]){
-            const outcome=await Booking.updateOne({_id:bookingId,tenantId,status:'pending',expiresAt:{$lte:now}},{$set:{status:'expired'}},{session});
-            if(outcome.modifiedCount)await SlotClaim.deleteMany({tenantId,bookingId},{session});
+            await expirePendingHold(Booking,SlotClaim,tenantId,bookingId,now,session);
           }
           // Serialize schedule edits and booking creation against the space record.
           const locked=await Space.updateOne({_id:space._id,tenantId,active:true,scheduleVersion:space.scheduleVersion},{$inc:{scheduleVersion:1}},{session});
           if(!locked.modifiedCount)throw new BookingError(409,'This space changed. Refresh and retry.');
-          const expiresAt=new Date(+now+holdMinutes*60_000);
+          const expiresAt=actor?undefined:new Date(+now+holdMinutes*60_000);
+          const customer=await Customer.findOneAndUpdate({tenantId,phone},
+            {$setOnInsert:{tenantId,phone,name:input.name,...(input.email?{email:input.email}:{})}},
+            {upsert:true,new:true,session});
+
           const [row]=await Booking.create([{tenantId,spaceId:space._id,venueId:venue._id,reference:randomBytes(16).toString('hex'),
-            idempotencyKey:key,requestDigest,customerName:input.name,phone,timezone:venue.timezone,sport:input.sport,players:input.players,
-            startUtc:start,endUtc:new Date(+start+input.hours*HOUR),status:'pending',expiresAt,
+            idempotencyKey:key,requestDigest,customerId:customer._id,createdVia:actor?input.source:'guest',...(actor?{createdBy:actor.id}:{}),
+            customerName:input.name,phone,timezone:venue.timezone,sport:input.sport,players:input.players,
+            startUtc:start,endUtc:new Date(+start+input.hours*HOUR),status:actor?'confirmed':'pending',expiresAt,
             quotedMinor:space.hourlyRateMinor*input.hours,currency:space.currency,spaceName:space.name,venueName:venue.name}],{session});
           await SlotClaim.insertMany(starts.map(slotStartUtc=>({tenantId,spaceId:space._id,bookingId:row._id,slotStartUtc,expiresAt})),{session});
           return {booking:bookingSummary(row),replay:false};
         });
       } catch(e){
         if(e.code!==11000)throw e;
+        if(customerRetry&&e.keyPattern?.phone)return this.reserve(slug,input,key,actor,false);
         const row=await existing();if(row)return match(row);
         throw new BookingError(409,'This space is already booked. Choose another space, time, or date.');
       }
+    },
+    async ownerReserve(actor,input,key){
+      const business=await Business.findOne({_id:actor.tenantId,status:'active'}).select('slug').lean();
+      if(!business)throw new BookingError(404,'Workspace not found.');
+      return this.reserve(business.slug,input,key,actor);
     },
     async track(slug,reference,phone){
       const business=await Business.findOne({slug,status:'active'}).select('_id').lean();
@@ -98,6 +131,7 @@ export function createBookingService(conn,{Booking,SlotClaim},{Space,Venue},{Bus
         if(next==='confirmed'){await SlotClaim.updateMany({tenantId,bookingId:id},{$unset:{expiresAt:1}},{session});row.expiresAt=undefined;}
         if(['cancelled','declined'].includes(next)){await SlotClaim.deleteMany({tenantId,bookingId:id},{session});row.expiresAt=undefined;}
         if(next==='completed'){row.completedAt=now;row.completedBy=actor.id;}
+        if(next==='no_show'){row.noShowAt=now;row.noShowBy=actor.id;}
         await row.save({session});return bookingSummary(row);
       });
     }
