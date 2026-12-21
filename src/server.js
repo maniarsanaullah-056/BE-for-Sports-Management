@@ -8,6 +8,9 @@ import { makeAuthRouter } from './auth/routes.js';
 import { initCatalogModels } from './catalog/models.js';
 import { createCatalogService } from './catalog/service.js';
 import { installCatalogRoutes } from './catalog/routes.js';
+import { initBookingModels } from './booking/models.js';
+import { createBookingService } from './booking/service.js';
+import { installBookingRoutes } from './booking/routes.js';
 
 async function start() {
   const config = readConfig();
@@ -15,8 +18,13 @@ async function start() {
   let authRouter;
   try {
     const models = await initAuthModels(db);
-    const catalog = createCatalogService(await initCatalogModels(db), models);
-    authRouter = makeAuthRouter(await createAuthService(db, models), config, (router, guards) => installCatalogRoutes(router, guards, catalog));
+    const catalogModels = await initCatalogModels(db);
+    const catalog = createCatalogService(catalogModels, models);
+    const bookings = createBookingService(db, await initBookingModels(db), catalogModels, models, config);
+    authRouter = makeAuthRouter(await createAuthService(db, models), config, (router, guards) => {
+      installCatalogRoutes(router, guards, catalog);
+      installBookingRoutes(router, guards, bookings);
+    });
   } catch {
     await db.close().catch(() => {});
     throw new Error('Authentication storage could not be initialized.');

@@ -25,3 +25,10 @@ Use a MongoDB replica set or Atlas before implementing transactional slot claims
 - Owners use GET/POST /api/workspace/venues and PUT/DELETE /api/workspace/venues/:venueId. Each venue includes its timezone and parking details.
 - GET/POST /api/workspace/venues/:venueId/spaces and PUT/DELETE with /:spaceId manage the individual indoor/outdoor courts or grounds. Hours use local integer hours, day 0 = Sunday, and end is exclusive.
 - DELETE archives (does not delete historical records). Only active venues/spaces are visible on GET /api/public/:slug/venues. The next booking module owns current-slot availability and reservation-aware closure rules.
+
+## Bookings and availability (local module)
+
+- Public: GET /api/public/:slug/spaces/:spaceId/availability?day=YYYY-MM-DD&hours=2. Only future eligible slots show. POST /api/public/:slug/bookings requires Idempotency-Key and a UTC start time; guest submits name, phone, sport, player count and hours. Pending slot holds default to 30 minutes and can be configured with BOOKING_HOLD_MINUTES.
+- POST /api/public/:slug/bookings/track requires the booking reference plus phone. Owner routes: GET /api/workspace/bookings and POST /api/workspace/bookings/:bookingId/status with status confirmed, declined, cancelled or completed. Completion before scheduled end is rejected by the server.
+- The unique tenant/space/hour index is shared by every booking. Booking and all hourly claims commit together on a replica set. Expired holds are ignored by availability and reclaimed when overlapped by a new request. Booking closure/maintenance support and an expiry sweep are later modules.
+- For the concurrency integration test, point SPORTS_TEST_MONGODB_URI at a dedicated disposable MongoDB replica set, then run npm test. The test uses a new uniquely named database and drops only that database. Never point the test at production. Without this variable the real MongoDB test explicitly skips.

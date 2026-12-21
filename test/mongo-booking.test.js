@@ -1,0 +1,37 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {randomBytes} from 'node:crypto';
+import {openDatabase} from '../src/db.js';
+import {initAuthModels} from '../src/auth/models.js';
+import {initCatalogModels} from '../src/catalog/models.js';
+import {initBookingModels} from '../src/booking/models.js';
+import {createBookingService} from '../src/booking/service.js';
+const uri=process.env.SPORTS_TEST_MONGODB_URI;
+test('MongoDB replica set atomically rejects overlapping claims and protects tenant tracking', {skip:!uri},async t=>{
+  // Always create a fresh dedicated database. Never run this test against an application database.
+  const dbName='sports_backend_test_'+randomBytes(8).toString('hex');
+  const db=await openDatabase({uri,dbName});
+  t.after(async()=>{try{await db.dropDatabase();}finally{await db.close();}});
+  const accounts=await initAuthModels(db),cat=await initCatalogModels(db),booking=await initBookingModels(db);
+  const a=await accounts.Business.create({name:'Alpha test',slug:'alpha'});
+  const b=await accounts.Business.create({name:'Beta test',slug:'beta'});
+  const venue=(tenantId)=>cat.Venue.create({tenantId,name:'Test Venue',address:'Fixture',timezone:'Asia/Karachi',parking:{status:'available'}});
+  const va=await venue(a._id), vb=await venue(b._id);
+  const add=(v)=>cat.Space.create({tenantId:v.tenantId,venueId:v._id,name:'Court A',type:'indoor',sports:['football'],minPlayers:2,maxPlayers:10,hourlyRateMinor:200000,currency:'PKR',hours:[{day:5,start:18,end:23}]});
+  const sa=await add(va), sb=await add(vb);
+  const now=new Date('2026-12-21T09:00:00.000Z');
+  const svc=createBookingService(db,booking,cat,accounts,{clock:()=>now});
+  const x={spaceId:String(sa._id),name:'Synthetic Guest',phone:'+923001234567',sport:'football',players:4,startUtc:'2026-12-25T14:00:00.000Z',hours:2};
+  const results=await Promise.allSettled([svc.reserve('alpha',x,'fixture-key-number-one'),svc.reserve('alpha',x,'fixture-key-number-two')]);
+  assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
+  assert.equal(results.find(r=>r.status==='rejected').reason.status,409);
+  const reference=results.find(r=>r.status==='fulfilled').value.booking.reference;
+  assert.equal(await booking.SlotClaim.countDocuments({tenantId:a._id}),2);
+  assert.equal((await svc.track('alpha',reference,x.phone)).status,'pending');
+  assert.equal(await svc.track('beta',reference,x.phone),null);
+  assert.equal(await svc.track('alpha',reference,'+923009999999'),null);
+  assert.equal((await svc.reserve('beta',{...x,spaceId:String(sb._id)},'fixture-beta-key-one')).booking.status,'pending');
+  const options=await svc.availability('alpha',String(sa._id),'2026-12-25',1);
+  assert(!options.slots.includes(x.startUtc));
+  assert(options.slots.includes('2026-12-25T16:00:00.000Z'));
+});

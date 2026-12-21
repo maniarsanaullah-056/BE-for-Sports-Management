@@ -25,7 +25,7 @@ export function makeAuthRouter(service, { appOrigin = 'http://localhost:3000', p
         ((origin && origin !== appOrigin) || req.get('sec-fetch-site') === 'cross-site')) return deny(res, 403, 'Origin not allowed.');
     if (req.method === 'OPTIONS' && origin === appOrigin) {
       res.set('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-      res.set('Access-Control-Allow-Headers', 'Content-Type');
+      res.set('Access-Control-Allow-Headers', 'Content-Type, Idempotency-Key');
       return res.status(204).end();
     }
     next();
@@ -88,7 +88,7 @@ export function makeAuthRouter(service, { appOrigin = 'http://localhost:3000', p
     if (!workspace) return deny(res, 404, 'Workspace unavailable.');
     return res.json({ workspace });
   });
-  install(router, { need, role });
+  install(router, { need, role, limit });
   router.use((e, _req, res, next) => {
     if (e.status === 400 || e.status === 413) return deny(res, e.status, 'Invalid request body.');
     next(e);
