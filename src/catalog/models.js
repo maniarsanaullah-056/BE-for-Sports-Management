@@ -18,10 +18,16 @@ export async function initCatalogModels(conn) {
   const venue = new Schema({
     tenantId, name: { type: String, required: true }, address: { type: String, required: true },
     timezone: { type: String, required: true }, parking: { type: parking, required: true },
+    area: {type: String, maxlength: 120},
+    facilities: {type: [{type: String, maxlength: 60}], default: undefined},
+    directoryListed: {type: Boolean, default: false},
     photos: { type: [{ type: String, maxlength: 2048 }], default: undefined },
     active: { type: Boolean, default: true }, scheduleVersion: { type: Number, default: 0 }
   }, base);
   venue.index({ tenantId: 1, active: 1, name: 1 });
+  venue.index({active: 1, directoryListed: 1, _id: 1}, {
+    partialFilterExpression: {active: true, directoryListed: true}, name: 'directory_visible_cursor'
+  });
   const space = new Schema({
     tenantId, venueId: { type: Schema.Types.ObjectId, ref: 'Venue', required: true },
     name: { type: String, required: true }, type: { type: String, enum: ['indoor', 'outdoor', 'ground'], required: true },
@@ -31,6 +37,7 @@ export async function initCatalogModels(conn) {
     active: { type: Boolean, default: true }, scheduleVersion: { type: Number, default: 0 }
   }, base);
   space.index({ tenantId: 1, venueId: 1, active: 1 });
+  space.index({tenantId: 1, venueId: 1, active: 1, type: 1, _id: 1}, {name: 'directory_visible_spaces'});
   const models = { Venue: conn.model('Venue', venue), Space: conn.model('Space', space) };
   for (const model of Object.values(models)) { await model.createCollection(); await model.createIndexes(); }
   return models;

@@ -20,7 +20,13 @@ const parking = z.object({ status:z.enum(['available','limited','nearby','unavai
   entrance:z.string().trim().max(250).optional(), restrictions:z.string().trim().max(500).optional(),
   feeMinor:z.number().int().min(0).max(1e9).optional(), feeCurrency:z.string().regex(/^[A-Z]{3}$/).optional()
 }).strict().refine(v => v.feeMinor === undefined ? v.feeCurrency === undefined : v.paid === true && v.feeCurrency !== undefined);
-const venue = z.object({ name:small, address:z.string().trim().min(1).max(300), timezone, parking, photos:z.array(photo).max(8).optional() }).strict();
+const venue = z.object({ name:small, address:z.string().trim().min(1).max(300), timezone, parking, photos:z.array(photo).max(8).optional(),
+  area:z.string().trim().max(120).optional(), facilities:z.array(z.string().trim().min(1).max(60)).max(12).optional(), directoryListed:z.boolean().optional() }).strict();
+const directoryQuery = z.object({
+  q: z.string().trim().max(100).optional(),
+  type: z.enum(['indoor', 'outdoor', 'ground']).optional(),
+  cursor: id.optional()
+}).strict();
 const schedule = z.array(z.object({ day: z.number().int().min(0).max(6),
   start: z.number().int().min(0).max(23), end: z.number().int().min(1).max(24) }).strict()).min(1).max(35)
   .refine(rows => rows.every((row,i)=>row.start<row.end && !rows.slice(0,i).some(other=>other.day===row.day&&row.start<other.end&&row.end>other.start)));
@@ -29,7 +35,7 @@ const space = z.object({ name:small, type:z.enum(['indoor','outdoor','ground']),
   hourlyRateMinor:z.number().int().min(1).max(1e9), currency:z.string().regex(/^[A-Z]{3}$/), hours:schedule
 }).strict().refine(v=>v.minPlayers<=v.maxPlayers);
 
-export function installCatalogRoutes(router, { need, role }, service) {
+export function installCatalogRoutes(router, { need, role, limit }, service) {
   const owner = [need, role('owner')];
   const read = (schema,value,res) => { const x=schema.safeParse(value); if(!x.success)res.status(400).json({message:'Invalid input.'}); return x.success?x.data:null; };
   const missing = res => res.status(404).json({message:'Not found.'});
@@ -94,6 +100,12 @@ export function installCatalogRoutes(router, { need, role }, service) {
     const spaceId=read(id,req.params.spaceId,res);if(!spaceId)return;
     const found=await service.upcomingReservations(req.actor.tenantId,venueId,spaceId);
     return found?res.json(found):missing(res);
+  });
+  router.get('/public/discovery', async (req, res) => {
+    if (!await limit(res, 'directory-ip:' + req.ip, 60, 60_000)) return;
+    const query = read(directoryQuery, req.query, res);
+    if (!query) return;
+    return res.json(await service.discovery(query));
   });
   router.get('/public/:slug/venues',async(req,res)=>{
     const key=read(slug,req.params.slug,res);if(!key)return;

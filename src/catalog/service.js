@@ -1,8 +1,9 @@
+import { discoverVenues } from './discovery.js';
 import { HOUR, local } from '../booking/rules.js';
 
 const previewLimit = 20;
 const scheduleLimit = 3000;
-const publicVenue = 'name address timezone parking photos';
+const publicVenue = 'name address timezone parking photos area facilities';
 const publicSpace = 'venueId name type sports minPlayers maxPlayers hourlyRateMinor currency hours';
 
 export class CatalogConflict extends Error {
@@ -127,6 +128,7 @@ export function createCatalogService({ Venue, Space }, { Business }, { clock = (
         { _id: id, tenantId, venueId }, { $set: { active: false }, $inc: { scheduleVersion: 1 } }, { new: true, session }
       ).lean();
     }),
+    discovery: query => discoverVenues({ Venue, Space, Business }, query),
     async publicVenues(slug) {
       const business = await Business.findOne({ slug, status: 'active' }).select('name slug').lean();
       if (!business) return null;
