@@ -11,7 +11,8 @@
     "start": "node --env-file-if-exists=.env server.js",
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand",
     "admin:bootstrap": "node --env-file-if-exists=.env src/seed/admin.js",
-    "lint": "eslint . --max-warnings=0"
+    "lint": "eslint . --max-warnings=0",
+    "seed": "node --env-file-if-exists=.env src/seed/index.js"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",
