@@ -66,3 +66,9 @@ GET /admin/customers groups bookings and balances by normalized phone. GET/POST/
 POST /public/messages validates and stores guest name, phone, optional email, subject and message. GET /admin/messages supports status/search/pagination; PATCH /admin/messages/:id accepts {status:"read"|"unread"}. No public message list.
 
 POST /public/feedback accepts optional name, rating 1–5 and comment; empty name is stored as Sports Guest. Feedback starts pending. GET /public/feedback exposes only approved entries; admin GET /admin/feedback and PATCH /admin/feedback/:id support moderation {status:"approved"|"rejected"|"pending"}. Public submissions are rate-limited; admin changes audited.
+
+## Phase 7: dashboard, reports and CSV
+
+GET /admin/dashboard returns today's PKT bookings, upcoming events, status counts, receipt/refund/balance/tax/expense/net-profit figures, and separate 12-month chart series. GET /admin/reports?from=&to=&groupBy=day|week|month returns date-range totals, zero-filled charts, net revenue per venue/sport, peak hours, cancellation and repeat-customer rates. Payment/expense reporting uses their ledger dates; booking status/balance counts use booking dates. Tax collected is informational (allocated by each stored booking's tax/total). Net profit = receipts − refunds − nonvoid expenses; never deduct sales tax.
+
+GET /admin/reports/export?type=bookings|payments|refunds|expenses|summary|revenue|venues|sports produces CSV attachment, optional range/groupBy; formula-like user text is escaped. Report range defaults to current month to date and is capped at five years.

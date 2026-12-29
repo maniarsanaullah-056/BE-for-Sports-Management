@@ -1,0 +1,54 @@
+import {beforeAll,afterAll,test,expect} from '@jest/globals';
+import request from 'supertest';
+import {MongoMemoryReplSet} from 'mongodb-memory-server';
+import {readConfig} from '../src/config/env.js';
+import {connectDatabase} from '../src/config/database.js';
+import {initModels} from '../src/models/index.js';
+import {createBookingService} from '../src/services/bookings.js';
+import {createFinanceService} from '../src/services/finance.js';
+import {createReportService} from '../src/services/reports.js';
+import {createApp} from '../app.js';
+let repl,db,m,app,booking,admin;
+const clock=()=>new Date('2026-12-28T00:00:00Z');
+beforeAll(async()=>{
+  repl=await MongoMemoryReplSet.create({replSet:{count:1,storageEngine:'wiredTiger'}});
+  const config=readConfig({NODE_ENV:'test',MONGODB_URI:repl.getUri(),MONGODB_DB_NAME:'sports_report_test',JWT_SECRET:'reports-test-secret-12345678901234567890',BCRYPT_ROUNDS:'10'});
+  db=await connectDatabase(config);m=await initModels(db);
+  admin=await m.Admin.create({name:'Test',email:'reports@example.com',passwordHash:'unused'});
+  const sport=await m.Sport.create({name:'Cricket',slug:'cricket'});
+  const weeklyHours=Object.fromEntries(['monday','tuesday','wednesday','thursday','friday','saturday','sunday'].map(d=>[d,{openMin:0,closeMin:1800,closed:false}]));
+  const venue=await m.Venue.create({name:'Court',slug:'court',area:'North',address:'Test',capacity:8,sports:[{sportId:sport._id,hourlyRate:2000}],weeklyHours});
+  await m.Setting.updateOne({singleton:'business'},{$set:{salesTaxPercent:10}});
+  const bookings=createBookingService(db,m,{clock}),finance=createFinanceService(db,m,{clock}),reports=createReportService(m,{clock});
+  booking=await bookings.create({name:'=Unsafe Formula',phone:'03001234567',venueId:String(venue._id),sportId:String(sport._id),
+    date:'2026-12-28',startMin:600,endMin:660,players:2,equipmentMode:'own',equipment:[]},admin._id);
+  await finance.record({bookingId:booking.id,amount:1000,method:'cash',date:'2026-12-28'},admin._id);
+  await finance.record({bookingId:booking.id,amount:1200,method:'cash',date:'2026-12-28'},admin._id);
+  await finance.record({bookingId:booking.id,amount:200,method:'cash',reason:'Adjustment'},admin._id,true);
+  await finance.expenseMutate(null,{title:'Supplies',category:'Ops',amount:500,date:'2026-12-28'},admin._id,'create');
+  const voided=await finance.expenseMutate(null,{title:'Duplicate',category:'Ops',amount:100,date:'2026-12-28'},admin._id,'create');
+  await finance.expenseMutate(voided.id,{},admin._id,'delete');
+  app=createApp({config,auth:{authenticate:async()=>admin},checkDatabase:async()=>true,reports});
+},180000);
+afterAll(async()=>{if(db)await db.close();if(repl)await repl.stop();},30000);
+test('dashboard and report reflect immutable receipts, refunds, expenses and all twelve chart months',async()=>{
+  const dashboard=await request(app).get('/api/v1/admin/dashboard');
+  expect(dashboard.status).toBe(200);
+  const d=dashboard.body.data;
+  expect(d).toMatchObject({advanceReceived:1000,finalReceived:1200,totalReceived:2200,totalRefunds:200,netPaid:2000,pendingBalance:200,expenses:500,netProfit:1500,taxCollected:182,todaysBookingCount:1});
+  expect(d.charts.revenue).toHaveLength(12);
+  const r=await request(app).get('/api/v1/admin/reports?from=2026-12-27&to=2026-12-29&groupBy=day');
+  expect(r.status).toBe(200);
+  expect(r.body.data.revenuePerVenue[0]).toMatchObject({name:'Court',revenue:2000});
+  expect(r.body.data.revenuePerSport[0]).toMatchObject({name:'Cricket',revenue:2000});
+  expect(r.body.data.peakHours[10]).toEqual({hour:10,bookings:1,slotCount:2});
+  expect(r.body.data.charts.profit).toEqual([{period:'2026-12-27',value:0},{period:'2026-12-28',value:1500},{period:'2026-12-29',value:0}]);
+});
+test('CSV uses proper attachment content and invalid ranges are blocked',async()=>{
+  const r=await request(app).get('/api/v1/admin/reports/export?type=bookings&from=2026-12-28&to=2026-12-28');
+  expect(r.status).toBe(200);
+  expect(r.headers['content-type']).toMatch(/text\/csv/);
+  expect(r.headers['content-disposition']).toContain('sports-bookings.csv');
+  expect(r.text).toContain("'=Unsafe Formula");
+  expect((await request(app).get('/api/v1/admin/reports?from=2026-12-29&to=2026-12-28')).status).toBe(400);
+});

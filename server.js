@@ -4,6 +4,7 @@ import { connectDatabase } from './src/config/database.js';
 import { initModels } from './src/models/index.js';
 import { createAuthService } from './src/services/auth.js';
 import { createCatalogService } from './src/services/catalog.js';
+import { createReportService } from './src/services/reports.js';
 import { createInboxService } from './src/services/inbox.js';
 import { createFinanceService } from './src/services/finance.js';
 import { createOperationsService } from './src/services/operations.js';
@@ -24,7 +25,8 @@ async function start() {
     const operations=createOperationsService(db,models,bookings);
     const finance=createFinanceService(db,models);
     const inbox=createInboxService(db,models);
-    const app = createApp({ config, auth, catalog, uploader, bookings, operations, finance, inbox, checkDatabase: async () =>
+    const reports=createReportService(models);
+    const app = createApp({ config, auth, catalog, uploader, bookings, operations, finance, inbox, reports, checkDatabase: async () =>
       db.readyState === 1 && (await db.db.command({ ping: 1 })).ok === 1 });
     const server = app.listen(config.port, config.host);
     await once(server, 'listening');
