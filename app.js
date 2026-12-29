@@ -3,11 +3,13 @@ import helmet from 'helmet';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import { authRouter } from './src/routes/auth.js';
+import { adminCatalogRouter, publicCatalogRouter } from './src/routes/catalog.js';
+import { uploadsRouter } from './src/routes/uploads.js';
 import { requireOrigin, rejectMongoOperators } from './src/middlewares/security.js';
 import { requireAdmin } from './src/middlewares/auth.js';
 import { ApiError, ok, errorHandler } from './src/utils/http.js';
 
-export function createApp({ config, auth, checkDatabase }) {
+export function createApp({ config, auth, checkDatabase, catalog, uploader }) {
   const app = express();
   app.disable('x-powered-by');
   app.use(helmet());
@@ -22,7 +24,10 @@ export function createApp({ config, auth, checkDatabase }) {
     throw new ApiError(503, 'DATABASE_UNAVAILABLE', 'Database is not ready.');
   });
   app.use('/api/v1/auth', authRouter(auth, config));
+  if (catalog) app.use('/api/v1/public', publicCatalogRouter(catalog));
   app.use('/api/v1/admin', requireOrigin(config.origins), requireAdmin(auth));
+  if (catalog) app.use('/api/v1/admin', adminCatalogRouter(catalog));
+  if (catalog && uploader) app.use('/api/v1/admin', uploadsRouter(uploader,catalog));
   app.use((_req, _res, next) => next(new ApiError(404, 'NOT_FOUND', 'Route not found.')));
   app.use(errorHandler);
   return app;

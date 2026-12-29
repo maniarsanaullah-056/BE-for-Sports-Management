@@ -1,11 +1,19 @@
 import { adminModel } from './Admin.js';
 import { sessionModel } from './Session.js';
 import { auditLogModel } from './AuditLog.js';
+import { sportModel } from './Sport.js';
+import { serviceModel } from './Service.js';
+import { venueModel } from './Venue.js';
+import { equipmentModel } from './Equipment.js';
+import { settingModel } from './Setting.js';
 export async function initModels(db) {
-  const models = { Admin: adminModel(db), Session: sessionModel(db), AuditLog: auditLogModel(db) };
+  const models = { Admin: adminModel(db), Session: sessionModel(db), AuditLog: auditLogModel(db),
+    Sport:sportModel(db), Service:serviceModel(db), Venue:venueModel(db), Equipment:equipmentModel(db), Setting:settingModel(db) };
   await Promise.all(Object.values(models).map(async model => {
     await model.createCollection();
     await model.createIndexes();
   }));
+  await models.Setting.updateOne({singleton:'business'}, {$setOnInsert:{singleton:'business'}},
+    {upsert:true,setDefaultsOnInsert:true});
   return models;
 }
