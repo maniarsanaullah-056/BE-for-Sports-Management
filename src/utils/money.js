@@ -13,7 +13,7 @@ export function paymentState(total, status, received=0, refunded=0, cancellation
   const netPaid=received-refunded;
   const balanceDue=status==='cancelled'?0:Math.max(total-netPaid,0);
   const refundDue=status==='cancelled'?Math.max(netPaid-cancellationFee,0):Math.max(netPaid-total,0);
-  const paymentStatus=refundDue>0?'refund_due':netPaid<=0&&balanceDue>0?'unpaid':balanceDue>0?'partial':'paid';
+  const paymentStatus=refundDue>0?'refund_due':netPaid<=0&&(balanceDue>0||status==='cancelled')?'unpaid':balanceDue>0?'partial':'paid';
   return {received,refunded,netPaid,balanceDue,refundDue,paymentStatus};
 }
 export const taxPortion = (netPaid,tax,total) => total>0?netPaid*tax/total:0;
