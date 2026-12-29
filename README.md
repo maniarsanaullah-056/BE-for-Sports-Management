@@ -60,3 +60,9 @@ GET /admin/invoices, /admin/invoices/eligible, /admin/invoices/:id; POST /admin/
 GET/POST /admin/payments, POST /admin/refunds. Payment accepts exactly bookingId or invoiceNumber, integer amount, method, optional reference, date and explicit allowOverpayment. The first partial receipt is advance; subsequent receipts or full initial receipt are final. Refund accepts bookingId, amount, method, reason; cannot exceed net paid. No ledger edit/delete endpoints. Updates and audit records share a transaction. Cancellations have zero balance and cancellation-fee refund calculation.
 
 GET /admin/customers groups bookings and balances by normalized phone. GET/POST/PATCH/DELETE /admin/expenses; delete voids and retains history. Voided expenses are excluded by default.
+
+## Phase 6: inbox and feedback
+
+POST /public/messages validates and stores guest name, phone, optional email, subject and message. GET /admin/messages supports status/search/pagination; PATCH /admin/messages/:id accepts {status:"read"|"unread"}. No public message list.
+
+POST /public/feedback accepts optional name, rating 1–5 and comment; empty name is stored as Sports Guest. Feedback starts pending. GET /public/feedback exposes only approved entries; admin GET /admin/feedback and PATCH /admin/feedback/:id support moderation {status:"approved"|"rejected"|"pending"}. Public submissions are rate-limited; admin changes audited.
