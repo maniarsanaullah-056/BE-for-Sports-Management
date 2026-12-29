@@ -4,12 +4,13 @@ import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import { authRouter } from './src/routes/auth.js';
 import { adminCatalogRouter, publicCatalogRouter } from './src/routes/catalog.js';
+import { publicBookingRouter } from './src/routes/bookings.js';
 import { uploadsRouter } from './src/routes/uploads.js';
 import { requireOrigin, rejectMongoOperators } from './src/middlewares/security.js';
 import { requireAdmin } from './src/middlewares/auth.js';
 import { ApiError, ok, errorHandler } from './src/utils/http.js';
 
-export function createApp({ config, auth, checkDatabase, catalog, uploader }) {
+export function createApp({ config, auth, checkDatabase, catalog, uploader, bookings }) {
   const app = express();
   app.disable('x-powered-by');
   app.use(helmet());
@@ -24,6 +25,7 @@ export function createApp({ config, auth, checkDatabase, catalog, uploader }) {
     throw new ApiError(503, 'DATABASE_UNAVAILABLE', 'Database is not ready.');
   });
   app.use('/api/v1/auth', authRouter(auth, config));
+  if (bookings) app.use('/api/v1/public', publicBookingRouter(bookings));
   if (catalog) app.use('/api/v1/public', publicCatalogRouter(catalog));
   app.use('/api/v1/admin', requireOrigin(config.origins), requireAdmin(auth));
   if (catalog) app.use('/api/v1/admin', adminCatalogRouter(catalog));

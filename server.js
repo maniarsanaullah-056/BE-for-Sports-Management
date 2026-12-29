@@ -4,6 +4,7 @@ import { connectDatabase } from './src/config/database.js';
 import { initModels } from './src/models/index.js';
 import { createAuthService } from './src/services/auth.js';
 import { createCatalogService } from './src/services/catalog.js';
+import { createBookingService } from './src/services/bookings.js';
 import { createUploader } from './src/services/uploads.js';
 import { createApp } from './app.js';
 
@@ -15,7 +16,8 @@ async function start() {
     const auth = await createAuthService(db, models, config);
     const catalog = createCatalogService(db,models);
     const uploader = createUploader();
-    const app = createApp({ config, auth, catalog, uploader, checkDatabase: async () =>
+    const bookings=createBookingService(db,models);
+    const app = createApp({ config, auth, catalog, uploader, bookings, checkDatabase: async () =>
       db.readyState === 1 && (await db.db.command({ ping: 1 })).ok === 1 });
     const server = app.listen(config.port, config.host);
     await once(server, 'listening');

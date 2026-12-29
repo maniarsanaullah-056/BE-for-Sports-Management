@@ -40,3 +40,9 @@ Sports/services: name, slug, description, image, isActive. Venues: name, slug, d
 Default settings: 0% sales tax, 30% advance, pending expiry 6h, cancellation free >=24h before start / 50% of advance otherwise. PATCH allows nested partial updates on socialLinks, paymentInstructions, cancellationPolicy. Public settings exposes only approved business contact/policy fields, not pending expiry or internal IDs. No sample catalog data is inserted.
 
 Admin `POST /admin/uploads` accepts multipart `image` (one JPEG/PNG/WebP <=5 MB, signature checked). Set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET to enable signed upload. Missing configuration returns 503; upload response is {url,publicId}. Real cloud credentials are not part of this repository.
+
+## Phase 3: availability, quoting, booking, tracking
+
+Guest APIs: GET /public/venues/:id/availability?date=YYYY-MM-DD returns openMin, closeMin, closed, busy. POST /public/bookings/quote calculates server-side pricing from the selection; POST /public/bookings takes customer name/phone, optional email/notes, venueId, sportId, date, startMin, endMin, players, equipmentMode and equipment [{equipmentId,qty}]. Returns bookingCode, pending status and breakdown. POST /public/bookings/track requires bookingCode and normalized phone; either mismatch returns the same 404.
+
+All booking time arithmetic is Asia/Karachi, including absolute overnight slots. A unique venue/slot index and replica-set transaction prevent double-booking (pending also holds). Rental stock is checked per overlapping 30-minute slot and version writes serialize concurrent allocations. Server snapshots hourly rate, item rates, sales-tax/advance percentages, cancellation policy and calculated breakdown. Client totals are rejected. Codes are atomic yearly counters. No live demo bookings created.
