@@ -72,3 +72,11 @@ POST /public/feedback accepts optional name, rating 1–5 and comment; empty nam
 GET /admin/dashboard returns today's PKT bookings, upcoming events, status counts, receipt/refund/balance/tax/expense/net-profit figures, and separate 12-month chart series. GET /admin/reports?from=&to=&groupBy=day|week|month returns date-range totals, zero-filled charts, net revenue per venue/sport, peak hours, cancellation and repeat-customer rates. Payment/expense reporting uses their ledger dates; booking status/balance counts use booking dates. Tax collected is informational (allocated by each stored booking's tax/total). Net profit = receipts − refunds − nonvoid expenses; never deduct sales tax.
 
 GET /admin/reports/export?type=bookings|payments|refunds|expenses|summary|revenue|venues|sports produces CSV attachment, optional range/groupBy; formula-like user text is escaped. Report range defaults to current month to date and is capped at five years.
+
+## Phase 8: seed and full verification
+
+Run `npm run seed` to initialize the one Admin and singleton defaults without sample data. For an isolated development/test database, `npm run seed -- --sample` additionally creates three example sports, services, three playable venues and rental items. Repeat runs retain existing records and do not reset admin credentials; sample mode is rejected in production. Never run sample mode against your real business data.
+
+`npm run lint` and `npm test` run Jest/Supertest with real disposable MongoDB replica sets, including a server-entry-point and seed smoke test. If MongoDB binary download is unavailable locally, run the same GitHub Actions checks or set MONGOMS_SYSTEM_BINARY to a compatible installed binary. Set live Atlas URI, secure random JWT secret, origin and admin credentials privately in .env; optionally configure Cloudinary. Production deployment requires HTTPS and a same-site frontend/API (or reverse proxy) for cookies. Do not commit credentials.
+
+The frontend should use this /api/v1 contract with credentials: include on admin requests and no guest signup. Currency is PKR whole rupees and date/workflow logic uses Asia/Karachi. No live business database is modified by the automated test suites.

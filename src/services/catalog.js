@@ -5,7 +5,7 @@ const notFound = label => new ApiError(404, 'NOT_FOUND', label + ' not found.');
 const invalidReference = message => new ApiError(400, 'INVALID_REFERENCE', message);
 const labels = { sports: 'Sport', services: 'Service', venues: 'Venue', equipment: 'Equipment' };
 export function createCatalogService(db, models) {
-  const { Sport, Service, Venue, Equipment, Setting, AuditLog } = models;
+  const { Sport, Service, Venue, Equipment, Setting, AuditLog, Booking } = models;
   const byType = { sports: Sport, services: Service, venues: Venue, equipment: Equipment };
   const queryFilter = (type, query, publicOnly) => {
     const filter = {};
@@ -77,6 +77,24 @@ export function createCatalogService(db, models) {
         throw invalidReference('The equipment sport must be offered by its venue.');
       }
       if (candidate.isActive !== false && (!venue.isActive || !sport.isActive)) throw invalidReference('Select an active venue and sport.');
+      if (before && Booking) {
+        const reservations=await Booking.find({status:{$in:['pending','confirmed']},endAt:{$gt:new Date()},
+          'equipment.equipmentId':before._id}).select('startAt endAt equipment').session(session).lean();
+        if(reservations.length&&
+          (String(before.venueId)!==String(candidate.venueId)||String(before.sportId)!==String(candidate.sportId))){
+          throw new ApiError(409,'EQUIPMENT_IN_USE','Rental equipment with future bookings cannot be moved.');
+        }
+        const events=[];
+        for(const b of reservations){
+          const qty=b.equipment.filter(e=>String(e.equipmentId)===String(before._id)).reduce((n,e)=>n+e.qty,0);
+          events.push({at:Number(b.startAt),delta:qty},{at:Number(b.endAt),delta:-qty});
+        }
+        let held=0;
+        for(const event of events.sort((a,b)=>a.at-b.at||a.delta-b.delta)){
+          held+=event.delta;
+          if(held>candidate.stock)throw new ApiError(409,'EQUIPMENT_STOCK','Stock cannot be reduced below existing rentals.');
+        }
+      }
     }
   }
   async function audit(adminId, action, entity, entityId, session) {
