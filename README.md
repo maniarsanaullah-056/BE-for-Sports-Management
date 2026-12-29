@@ -52,3 +52,11 @@ All booking time arithmetic is Asia/Karachi, including absolute overnight slots.
 Admin GET/POST /admin/bookings, GET /admin/bookings/:id, PATCH /admin/bookings/:id/status and /reschedule. Admin creation may specify a nonnegative integer discount. Status changes are audited; completed and cancelled are final, early completion is rejected, cancellation releases all locks and snapshots the fee. Fee override requires a reason. Reschedule atomically replaces changed locks, keeps same-venue hourly and item rates/tax/advance snapshots, and validates capacity/availability; new venue requires compatible rentals.
 
 GET /admin/calendar?from=&to= returns {bookings,blocks} overlapping the PKT date range. Admin CRUD /admin/blocks reserves maintenance/holiday slots through the same unique locks. Unpaid pending bookings expire after their snapshotted expiry or start time; one-minute scheduled sweep releases the locks transactionally.
+
+## Phase 5: Finance and customers
+
+GET /admin/invoices, /admin/invoices/eligible, /admin/invoices/:id; POST /admin/invoices {bookingId}. Non-cancelled bookings without an invoice are eligible (isFullyPaid flag); invoice numbers use the atomic yearly counter and one unique invoice per booking. Invoice breakdown snapshots are stored; current paid/balance/refund amounts reflect the immutable ledger.
+
+GET/POST /admin/payments, POST /admin/refunds. Payment accepts exactly bookingId or invoiceNumber, integer amount, method, optional reference, date and explicit allowOverpayment. The first partial receipt is advance; subsequent receipts or full initial receipt are final. Refund accepts bookingId, amount, method, reason; cannot exceed net paid. No ledger edit/delete endpoints. Updates and audit records share a transaction. Cancellations have zero balance and cancellation-fee refund calculation.
+
+GET /admin/customers groups bookings and balances by normalized phone. GET/POST/PATCH/DELETE /admin/expenses; delete voids and retains history. Voided expenses are excluded by default.
