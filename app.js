@@ -4,13 +4,14 @@ import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import { authRouter } from './src/routes/auth.js';
 import { adminCatalogRouter, publicCatalogRouter } from './src/routes/catalog.js';
+import { operationsRouter } from './src/routes/operations.js';
 import { publicBookingRouter } from './src/routes/bookings.js';
 import { uploadsRouter } from './src/routes/uploads.js';
 import { requireOrigin, rejectMongoOperators } from './src/middlewares/security.js';
 import { requireAdmin } from './src/middlewares/auth.js';
 import { ApiError, ok, errorHandler } from './src/utils/http.js';
 
-export function createApp({ config, auth, checkDatabase, catalog, uploader, bookings }) {
+export function createApp({ config, auth, checkDatabase, catalog, uploader, bookings, operations }) {
   const app = express();
   app.disable('x-powered-by');
   app.use(helmet());
@@ -28,6 +29,7 @@ export function createApp({ config, auth, checkDatabase, catalog, uploader, book
   if (bookings) app.use('/api/v1/public', publicBookingRouter(bookings));
   if (catalog) app.use('/api/v1/public', publicCatalogRouter(catalog));
   app.use('/api/v1/admin', requireOrigin(config.origins), requireAdmin(auth));
+  if (operations) app.use('/api/v1/admin', operationsRouter(operations,bookings));
   if (catalog) app.use('/api/v1/admin', adminCatalogRouter(catalog));
   if (catalog && uploader) app.use('/api/v1/admin', uploadsRouter(uploader,catalog));
   app.use((_req, _res, next) => next(new ApiError(404, 'NOT_FOUND', 'Route not found.')));
