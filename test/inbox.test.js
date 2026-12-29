@@ -1,0 +1,41 @@
+import {beforeAll,afterAll,test,expect} from '@jest/globals';
+import request from 'supertest';
+import {MongoMemoryReplSet} from 'mongodb-memory-server';
+import {readConfig} from '../src/config/env.js';
+import {connectDatabase} from '../src/config/database.js';
+import {initModels} from '../src/models/index.js';
+import {createInboxService} from '../src/services/inbox.js';
+import {createApp} from '../app.js';
+let repl,db,m,app;
+const pub='/api/v1/public',admin='/api/v1/admin',origin='http://localhost:3000';
+beforeAll(async()=>{
+  repl=await MongoMemoryReplSet.create({replSet:{count:1,storageEngine:'wiredTiger'}});
+  const config=readConfig({NODE_ENV:'test',MONGODB_URI:repl.getUri(),MONGODB_DB_NAME:'sports_inbox_test',JWT_SECRET:'inbox-test-secret-12345678901234567890'});
+  db=await connectDatabase(config);m=await initModels(db);
+  const actor=await m.Admin.create({name:'Test',email:'inbox@example.com',passwordHash:'unused'});
+  app=createApp({config,auth:{authenticate:async()=>actor},checkDatabase:async()=>true,inbox:createInboxService(db,m)});
+},180000);
+afterAll(async()=>{if(db)await db.close();if(repl)await repl.stop();},30000);
+test('private message and admin read/unread state',async()=>{
+  const r=await request(app).post(pub+'/messages').send({name:'Client',phone:'03001234567',subject:'Availability',message:'Can I book?'});
+  expect(r.status).toBe(201);
+  const list=await request(app).get(admin+'/messages?status=unread');expect(list.body.meta.total).toBe(1);
+  const id=list.body.data[0].id;
+  expect((await request(app).patch(admin+'/messages/'+id).set('Origin',origin).send({status:'read'})).status).toBe(200);
+  expect((await request(app).get(admin+'/messages?status=unread')).body.meta.total).toBe(0);
+  expect((await request(app).get(pub+'/messages')).status).toBe(404);
+});
+test('anonymous feedback default and approval-only public list',async()=>{
+  expect((await request(app).post(pub+'/feedback').send({rating:6,comment:'Test'})).status).toBe(400);
+  expect((await request(app).post(pub+'/feedback').send({name:'',rating:5,comment:'Excellent'})).status).toBe(201);
+  expect((await request(app).post(pub+'/feedback').send({rating:4,comment:'Good'})).status).toBe(201);
+  expect((await request(app).get(pub+'/feedback')).body.data).toEqual([]);
+  const list=await request(app).get(admin+'/feedback?status=pending');expect(list.body.meta.total).toBe(2);
+  expect(list.body.data.every(x=>x.name==='Sports Guest')).toBe(true);
+  const id=list.body.data[0].id;
+  expect((await request(app).patch(admin+'/feedback/'+id).set('Origin',origin).send({status:'approved'})).status).toBe(200);
+  expect((await request(app).get(pub+'/feedback')).body.data).toHaveLength(1);
+  await request(app).patch(admin+'/feedback/'+id).set('Origin',origin).send({status:'rejected'});
+  expect((await request(app).get(pub+'/feedback')).body.data).toEqual([]);
+  expect(await m.AuditLog.countDocuments()).toBe(3);
+});
