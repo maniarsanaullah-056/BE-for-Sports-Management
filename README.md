@@ -26,4 +26,17 @@ Login returns the Admin profile; the JWT is sent only in an HttpOnly cookie. Log
 
 `npm run lint`, `npm test`: Jest/Supertest exercises HTTP endpoints with a disposable MongoDB replica set. Tests never use the real business database.
 
-Phase 2 onward requires approval to continue. This branch intentionally exposes only the Phase 1 endpoints.
+Phase 3 onward requires approval to continue.
+
+## Phase 2: sports, services, venues, equipment and settings
+
+Public reads: `GET /public/settings`, `/public/sports`, `/public/services`, `/public/venues` (optional sportId and area), `/public/venues/:slug`.
+Admin routes support GET/POST on `/admin/{sports,services,venues,equipment}`, and GET/PATCH/DELETE on their `/:id` paths. Delete deactivates records so references and future historical snapshots are preserved. Admin GET/PATCH `/admin/settings` controls the singleton settings. All writes require the authenticated Admin session and approved Origin, and successful writes are audited.
+
+List responses have `data` arrays plus `meta: {page,limit,total}`. Query parameters: page (1-based), limit (1–100), search (literal), and sort (name, -name, createdAt, -createdAt, updatedAt, -updatedAt). IDs are strings under `id`. Optional admin filters: isActive, sportId/area for venues, venueId/sportId for equipment. Public lists only show active records; active venues with no active sports are hidden. Venue detail includes its active rental equipment.
+
+Sports/services: name, slug, description, image, isActive. Venues: name, slug, description, area, address, mapUrl, images, amenities, capacity, sports [{sportId,hourlyRate}], weeklyHours {monday..sunday:{openMin,closeMin,closed}}, isActive. Equipment: venueId, sportId, name, rentPrice, stock, isActive. Charges are integer PKR; minutes are 30-minute steps, openMin 0–1410, closeMin 30–1800 (next-day 06:00). The referenced sport must exist and rental equipment must match a sport offered by its venue.
+
+Default settings: 0% sales tax, 30% advance, pending expiry 6h, cancellation free >=24h before start / 50% of advance otherwise. PATCH allows nested partial updates on socialLinks, paymentInstructions, cancellationPolicy. Public settings exposes only approved business contact/policy fields, not pending expiry or internal IDs. No sample catalog data is inserted.
+
+Admin `POST /admin/uploads` accepts multipart `image` (one JPEG/PNG/WebP <=5 MB, signature checked). Set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET to enable signed upload. Missing configuration returns 503; upload response is {url,publicId}. Real cloud credentials are not part of this repository.
