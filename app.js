@@ -4,6 +4,7 @@ import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import { authRouter } from './src/routes/auth.js';
 import { adminCatalogRouter, publicCatalogRouter } from './src/routes/catalog.js';
+import { reportsRouter } from './src/routes/reports.js';
 import { publicInboxRouter,adminInboxRouter } from './src/routes/inbox.js';
 import { financeRouter } from './src/routes/finance.js';
 import { operationsRouter } from './src/routes/operations.js';
@@ -13,7 +14,7 @@ import { requireOrigin, rejectMongoOperators } from './src/middlewares/security.
 import { requireAdmin } from './src/middlewares/auth.js';
 import { ApiError, ok, errorHandler } from './src/utils/http.js';
 
-export function createApp({ config, auth, checkDatabase, catalog, uploader, bookings, operations, finance, inbox }) {
+export function createApp({ config, auth, checkDatabase, catalog, uploader, bookings, operations, finance, inbox, reports }) {
   const app = express();
   app.disable('x-powered-by');
   app.use(helmet());
@@ -32,6 +33,7 @@ export function createApp({ config, auth, checkDatabase, catalog, uploader, book
   if (bookings) app.use('/api/v1/public', publicBookingRouter(bookings));
   if (catalog) app.use('/api/v1/public', publicCatalogRouter(catalog));
   app.use('/api/v1/admin', requireOrigin(config.origins), requireAdmin(auth));
+  if (reports) app.use('/api/v1/admin', reportsRouter(reports));
   if (inbox) app.use('/api/v1/admin', adminInboxRouter(inbox));
   if (finance) app.use('/api/v1/admin', financeRouter(finance));
   if (operations) app.use('/api/v1/admin', operationsRouter(operations,bookings));
