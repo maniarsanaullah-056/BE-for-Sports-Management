@@ -1,0 +1,29 @@
+import express from 'express';
+import helmet from 'helmet';
+import cors from 'cors';
+import cookieParser from 'cookie-parser';
+import { authRouter } from './src/routes/auth.js';
+import { requireOrigin, rejectMongoOperators } from './src/middlewares/security.js';
+import { requireAdmin } from './src/middlewares/auth.js';
+import { ApiError, ok, errorHandler } from './src/utils/http.js';
+
+export function createApp({ config, auth, checkDatabase }) {
+  const app = express();
+  app.disable('x-powered-by');
+  app.use(helmet());
+  app.use(cors({ origin: (origin, done) => done(null, !origin || config.origins.includes(origin)), credentials: true,
+    methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'], allowedHeaders: ['Content-Type'] }));
+  app.use(express.json({ limit: '64kb' }), cookieParser(), rejectMongoOperators);
+  app.use('/api/v1', (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
+  app.get('/api/v1/health/live', (_req, res) => ok(res, { status: 'ok' }));
+  app.get('/api/v1/health', async (_req, res) => {
+    try { if (await checkDatabase()) return ok(res, { status: 'ok', database: 'ready' }); }
+    catch { /* No database credentials or topology are sent to callers. */ }
+    throw new ApiError(503, 'DATABASE_UNAVAILABLE', 'Database is not ready.');
+  });
+  app.use('/api/v1/auth', authRouter(auth, config));
+  app.use('/api/v1/admin', requireOrigin(config.origins), requireAdmin(auth));
+  app.use((_req, _res, next) => next(new ApiError(404, 'NOT_FOUND', 'Route not found.')));
+  app.use(errorHandler);
+  return app;
+}

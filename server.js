@@ -1,0 +1,36 @@
+import { once } from 'node:events';
+import { readConfig } from './src/config/env.js';
+import { connectDatabase } from './src/config/database.js';
+import { initModels } from './src/models/index.js';
+import { createAuthService } from './src/services/auth.js';
+import { createApp } from './app.js';
+
+async function start() {
+  const config = readConfig();
+  const db = await connectDatabase(config);
+  try {
+    const models = await initModels(db);
+    const auth = await createAuthService(db, models, config);
+    const app = createApp({ config, auth, checkDatabase: async () =>
+      db.readyState === 1 && (await db.db.command({ ping: 1 })).ok === 1 });
+    const server = app.listen(config.port, config.host);
+    await once(server, 'listening');
+    console.log('Sports API listening on port ' + config.port);
+    let stopping = false;
+    async function stop() {
+      if (stopping) return;
+      stopping = true;
+      const force = setTimeout(() => server.closeAllConnections(), 5000);
+      force.unref();
+      await new Promise(resolve => server.close(resolve));
+      clearTimeout(force);
+      await db.close();
+    }
+    process.on('SIGINT', () => stop().catch(() => { process.exitCode = 1; }));
+    process.on('SIGTERM', () => stop().catch(() => { process.exitCode = 1; }));
+  } catch {
+    await db.close().catch(() => {});
+    throw new Error('Server startup failed. Check database indexes and server port.');
+  }
+}
+start().catch(error => { console.error(error.message); process.exitCode = 1; });

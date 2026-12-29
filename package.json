@@ -7,24 +7,29 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev": "node --env-file-if-exists=.env --watch src/server.js",
-    "start": "node --env-file-if-exists=.env src/server.js",
-    "test": "node --test",
-    "admin:bootstrap": "node --env-file-if-exists=.env src/auth/bootstrap.js",
+    "dev": "node --env-file-if-exists=.env --watch server.js",
+    "start": "node --env-file-if-exists=.env server.js",
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand",
+    "admin:bootstrap": "node --env-file-if-exists=.env src/seed/admin.js",
     "lint": "eslint . --max-warnings=0"
   },
   "dependencies": {
-    "argon2": "^0.45.3",
+    "bcrypt": "^6.0.0",
     "cookie-parser": "^1.4.7",
+    "cors": "^2.8.6",
     "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
     "helmet": "^8.3.1",
+    "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.13.6",
-    "otplib": "13.6.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "eslint": "10.17.0",
-    "globals": "17.15.0"
+    "globals": "17.15.0",
+    "jest": "^30.5.2",
+    "mongodb-memory-server": "^12.1.0",
+    "supertest": "^7.3.2"
   }
 }
